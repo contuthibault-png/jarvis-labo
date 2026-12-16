@@ -40,11 +40,16 @@ GRILLE = ("Tu es l'EXAMINATEUR d'un assistant. Note sa réponse de 0 à 10 selon
 
 
 def chat(client: httpx.Client, modele: str, messages: list, outils=None) -> tuple[dict, float]:
-    corps = {"model": modele, "messages": messages, "stream": False, "options": {"temperature": 0.2, "num_ctx": 4096}}
+    # think=False : sans « réflexion » cachée, les réponses sont bien plus rapides sur le processeur de GitHub
+    corps = {"model": modele, "messages": messages, "stream": False, "think": False,
+             "options": {"temperature": 0.2, "num_ctx": 4096, "num_predict": 400}}
     if outils:
         corps["tools"] = outils
     t0 = time.time()
     r = client.post(f"{OLLAMA}/api/chat", json=corps, timeout=900)
+    if r.status_code == 400 and "think" in r.text:      # modèle sans mode réflexion : on renvoie sans le paramètre
+        corps.pop("think")
+        r = client.post(f"{OLLAMA}/api/chat", json=corps, timeout=900)
     r.raise_for_status()
     d = r.json()
     vitesse = d.get("eval_count", 0) / max(d.get("eval_duration", 1) / 1e9, 1e-6)
