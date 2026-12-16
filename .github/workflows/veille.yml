@@ -1,0 +1,35 @@
+name: Veille des modèles
+on:
+  schedule:
+    - cron: "17 2 * * 0"      # chaque dimanche à 2 h 17 (UTC)
+  workflow_dispatch:
+    inputs:
+      modeles:
+        description: "Modèles à tester (séparés par des virgules, vide = tous)"
+        required: false
+
+permissions:
+  contents: write
+
+jobs:
+  veille:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Ollama (moteur local, open source)
+        run: |
+          curl -fsSL https://ollama.com/install.sh | sh
+          (ollama serve > /tmp/ollama.log 2>&1 &)
+          sleep 5
+      - run: pip install httpx
+      - name: Banc d'essai
+        run: python evaluer.py ${{ github.event.inputs.modeles && format('--modeles {0}', github.event.inputs.modeles) || '' }}
+      - name: Publier les résultats
+        run: |
+          git config user.name "jarvis-labo"; git config user.email "labo@users.noreply.github.com"
+          git add resultats CLASSEMENT.md
+          git commit -qm "Veille du $(date -u +%F)" || echo "rien de nouveau"
+          git push
