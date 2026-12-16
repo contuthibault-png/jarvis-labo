@@ -47,10 +47,18 @@ def chat(client: httpx.Client, modele: str, messages: list, outils=None) -> tupl
         corps["tools"] = outils
     t0 = time.time()
     r = client.post(f"{OLLAMA}/api/chat", json=corps, timeout=900)
-    if r.status_code == 400 and "think" in r.text:      # modèle sans mode réflexion : on renvoie sans le paramètre
-        corps.pop("think")
+    for _ in range(2):
+        if r.status_code != 400:
+            break
+        if "think" in r.text and "think" in corps:        # modèle sans mode réflexion
+            corps.pop("think")
+        elif "tool" in r.text and "tools" in corps:       # modèle sans outils : il répondra sans
+            corps.pop("tools")
+        else:
+            break
         r = client.post(f"{OLLAMA}/api/chat", json=corps, timeout=900)
-    r.raise_for_status()
+    if r.status_code >= 400:
+        raise httpx.HTTPStatusError(f"{r.status_code} : {r.text[:200]}", request=r.request, response=r)
     d = r.json()
     vitesse = d.get("eval_count", 0) / max(d.get("eval_duration", 1) / 1e9, 1e-6)
     return d.get("message", {}), vitesse if d.get("eval_count") else 0.0
@@ -69,16 +77,22 @@ def noter_auto(cas: dict, msg: dict) -> tuple[float | None, str]:
 def juger(client: httpx.Client, juge: str, cas: dict, msg: dict) -> tuple[float, str]:
     texte = f"Question : {cas['question']}\nCritère : {cas['critere']}\nRéponse : {msg.get('content', '')}\nOutils : {msg.get('tool_calls')}"
     rep, _ = chat(client, juge, [{"role": "system", "content": GRILLE}, {"role": "user", "content": texte}])
-    m = re.search(r"\{.*\}", rep.get("content", ""), re.S)
+    brut = rep.get("content", "")
+    m = re.search(r"\{.*?\}", brut, re.S)
     try:
         j = json.loads(m.group()) if m else {}
-        return max(0.0, min(10.0, float(j.get("note", 0)))), j.get("defaut", "")
-    except ValueError:
-        return 0.0, "note illisible"
+        if "note" not in j:
+            raise ValueError
+        return max(0.0, min(10.0, float(j["note"]))), j.get("defaut", "")
+    except (ValueError, TypeError):
+        n = re.search(r"note\D{0,10}(\d+(?:[.,]\d)?)", brut, re.I)        # le juge n'a pas respecté le JSON
+        if n:
+            return max(0.0, min(10.0, float(n.group(1).replace(",", ".")))), ""
+        return None, "juge illisible : " + brut[:120]
 
 
 def evaluer_modele(client: httpx.Client, modele: str, banc: list, juge: str) -> dict:
-    notes, defauts, vitesses = {}, {}, []
+    notes, defauts, vitesses, reponses = {}, {}, [], {}
     for cas in banc:
         try:
             msg, v = chat(client, modele, [{"role": "system", "content": CONSIGNE}, {"role": "user", "content": cas["question"]}], OUTILS)
@@ -90,10 +104,15 @@ def evaluer_modele(client: httpx.Client, modele: str, banc: list, juge: str) -> 
         n, d = noter_auto(cas, msg)
         if n is None:
             n, d = juger(client, juge, cas, msg)
+        if n is None:                      # juge illisible : ce cas n'est pas compté plutôt que noté 0 à tort
+            defauts[cas["id"]] = d
+            continue
         notes[cas["id"]] = n
+        reponses[cas["id"]] = (msg.get("content") or str(msg.get("tool_calls")))[:200]
         if d:
             defauts[cas["id"]] = d
     return {"moyenne": round(sum(notes.values()) / max(len(notes), 1), 2), "notes": notes, "defauts": defauts,
+            "reponses": reponses, "cas_notes": len(notes),
             "jetons_par_s_cpu": round(sum(vitesses) / len(vitesses), 1) if vitesses else None}
 
 
