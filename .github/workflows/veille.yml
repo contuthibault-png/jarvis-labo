@@ -1,5 +1,7 @@
 name: Veille des modèles
 on:
+  push:
+    paths: ["etat_jarvis.json"]   # le PC de Jarvis a changé de cerveau ou de carte graphique : on refait le classement
   schedule:
     - cron: "17 2 * * 0"      # chaque dimanche à 2 h 17 (UTC)
   workflow_dispatch:

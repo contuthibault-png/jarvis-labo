@@ -164,7 +164,11 @@ def main() -> None:
     banc = json.loads((ICI / "banc.json").read_text(encoding="utf-8"))["cas"]
     if a.rapide:
         banc = banc[:3]
-    modeles = [m for m in cand["modeles"] if not a.modeles or m["nom"] in a.modeles.split(",")]
+    etat = json.loads((ICI / "etat_jarvis.json").read_text(encoding="utf-8")) if (ICI / "etat_jarvis.json").exists() else {}
+    budget = (etat["vram_go"] - 0.6) if etat.get("vram_go") else 99      # envoyé par le PC de Jarvis
+    modeles = [m for m in cand["modeles"] if (not a.modeles or m["nom"] in a.modeles.split(",")) and m["taille_go"] <= budget]
+    if etat.get("base_cerveau") and etat["base_cerveau"] not in {m["nom"] for m in modeles} and ":" in etat["base_cerveau"]:
+        modeles.append({"nom": etat["base_cerveau"], "taille_go": 0, "note": "cerveau actuel de Jarvis"})
     juges = cand.get("juges") or [cand["juge"]]
     juge = " + ".join(juges)
     client = httpx.Client()
@@ -187,7 +191,7 @@ def main() -> None:
     if not a.modeles:
         for nom in nouveautes[:2]:
             taille = essayer_taille(nom)
-            if taille is None or taille > 3.4:
+            if taille is None or taille > min(3.4, budget):
                 deja_vus[nom] = {"verdict": "trop gros ou indisponible", "taille_go": taille}
                 subprocess.run(["ollama", "rm", nom], capture_output=True)
                 continue

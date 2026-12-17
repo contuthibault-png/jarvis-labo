@@ -61,7 +61,8 @@ def main() -> None:
     a = ap.parse_args()
     cand = json.loads((ICI / "candidats.json").read_text(encoding="utf-8"))
     banc = json.loads((ICI / "banc.json").read_text(encoding="utf-8"))["cas"]
-    modele = cand.get("base_cerveau", "qwen3:4b")
+    etat = json.loads((ICI / "etat_jarvis.json").read_text(encoding="utf-8")) if (ICI / "etat_jarvis.json").exists() else {}
+    modele = etat.get("base_cerveau") or cand.get("base_cerveau", "qwen3:4b")     # le cerveau réellement utilisé par Jarvis
     juges = [j for j in cand.get("juges", [cand.get("juge")]) if j and j != modele] or [modele]
     for m in {modele, *juges}:
         subprocess.run(["ollama", "pull", m], check=True)
