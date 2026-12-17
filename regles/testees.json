@@ -1,0 +1,11 @@
+[
+ {
+  "regle": "Fournis des explications claires et concises.",
+  "avant": 5.83,
+  "apres": 7.58,
+  "regression": true,
+  "validee": false,
+  "modele": "qwen3:4b",
+  "date": "2026-12-17T08:45+00:00"
+ }
+]
