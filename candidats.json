@@ -1,14 +1,43 @@
 {
   "_note": "Modèles gratuits (poids ouverts) qui tiennent sur une carte graphique de 4 Go, quantifiés 4 bits. Les noms sont ceux de la bibliothèque Ollama.",
-  "juge": "qwen3:4b",
   "modeles": [
-    {"nom": "qwen3:1.7b", "taille_go": 1.4},
-    {"nom": "qwen3:4b", "taille_go": 2.6},
-    {"nom": "gemma3:1b", "taille_go": 0.8},
-    {"nom": "gemma3:4b", "taille_go": 3.3},
-    {"nom": "llama3.2:3b", "taille_go": 2.0},
-    {"nom": "phi4-mini", "taille_go": 2.5},
-    {"nom": "granite3.3:2b", "taille_go": 1.5},
-    {"nom": "smollm2:1.7b", "taille_go": 1.8}
-  ]
+    {
+      "nom": "qwen3:1.7b",
+      "taille_go": 1.4
+    },
+    {
+      "nom": "qwen3:4b",
+      "taille_go": 2.6
+    },
+    {
+      "nom": "gemma3:1b",
+      "taille_go": 0.8
+    },
+    {
+      "nom": "gemma3:4b",
+      "taille_go": 3.3
+    },
+    {
+      "nom": "llama3.2:3b",
+      "taille_go": 2.0
+    },
+    {
+      "nom": "phi4-mini",
+      "taille_go": 2.5
+    },
+    {
+      "nom": "granite3.3:2b",
+      "taille_go": 1.5
+    },
+    {
+      "nom": "smollm2:1.7b",
+      "taille_go": 1.8
+    }
+  ],
+  "juges": [
+    "qwen3:4b",
+    "gemma3:4b"
+  ],
+  "auteur": "qwen3:4b",
+  "base_cerveau": "qwen3:4b"
 }

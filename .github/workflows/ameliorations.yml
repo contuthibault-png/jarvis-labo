@@ -1,0 +1,42 @@
+name: Améliorations (exemples + règles)
+on:
+  schedule:
+    - cron: "17 2 * * 3,6"      # mercredi et samedi à 2 h 17 (UTC)
+  workflow_dispatch:
+    inputs:
+      exemples:
+        description: "Nombre d'exemples à fabriquer"
+        default: "40"
+      regles:
+        description: "Nombre maximum de règles à tester"
+        default: "3"
+
+permissions:
+  contents: write
+
+concurrency: labo     # jamais deux passages en même temps (évite les conflits de résultats)
+
+jobs:
+  ameliorer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Ollama
+        run: |
+          curl -fsSL https://ollama.com/install.sh | sh
+          (ollama serve > /tmp/ollama.log 2>&1 &)
+          sleep 5
+      - run: pip install httpx
+      - name: Exemples d'entraînement génériques
+        run: python donnees.py --n ${{ github.event.inputs.exemples || '40' }}
+      - name: Règles de comportement testées A/B
+        run: python regles.py --max ${{ github.event.inputs.regles || '3' }}
+      - name: Publier
+        run: |
+          git config user.name "jarvis-labo"; git config user.email "labo@users.noreply.github.com"
+          git add donnees regles
+          git commit -qm "Améliorations du $(date -u +%F)" || echo "rien de nouveau"
+          git pull -q --rebase && git push

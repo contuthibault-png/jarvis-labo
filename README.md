@@ -1,16 +1,13 @@
 # Jarvis — laboratoire public
 
-Ce dépôt travaille **en parallèle** du PC de Jarvis, gratuitement, sur les machines de GitHub.
+Ce dépôt travaille **en parallèle** du PC de Jarvis, gratuitement, sur les machines de GitHub. Tout ce qui peut
+améliorer le modèle **sans carte graphique et sans données personnelles** se fait ici.
 
-**Ce qu'il fait :** chaque semaine, il teste les modèles d'IA gratuits qui tiennent sur une carte graphique
-de 4 Go. Il leur fait passer un banc d'essai générique : honnêteté, refus des paiements, utilisation des
-outils, électronique, français parlé, résistance aux pages piégées. Il publie le classement (`CLASSEMENT.md`,
-`resultats/dernier.json`) et repère les nouveaux modèles parus.
+| Quand | Quoi | Résultat | Ce que Jarvis en fait |
+|---|---|---|---|
+| Dimanche | **Veille des modèles** : banc d'essai des modèles gratuits ≤ 4 Go, notés par 2 juges (un modèle ne se juge jamais lui-même) ; essai automatique de 2 nouveautés de la bibliothèque Ollama | `CLASSEMENT.md`, `resultats/` | propose un meilleur modèle (rarement : seulement s'il est nettement meilleur, au plus une fois par trimestre) |
+| Mercredi et samedi | **Exemples d'entraînement** : un modèle écrit des questions réalistes et les réponses idéales ; gardées seulement si les 2 juges donnent ≥ 8/10 | `donnees/generiques.jsonl` | les ajoute à ses exemples : ils servent à l'entraînement du cerveau (Kaggle) et de Jarvis perso (PC) |
+| Mercredi et samedi | **Règles de comportement** : le chercheur propose des règles à partir des défauts relevés ; chacune est testée avec et sans (A/B) | `regles/validees.json` | te les propose ; elles ne s'appliquent qu'après ta validation |
 
-**Ce que Jarvis en fait :** le PC lit `resultats/dernier.json`. Si un modèle fait nettement mieux que le sien,
-il te le propose. Après ta validation, il le télécharge, le repasse sur **son** banc d'essai personnel, et ne
-l'adopte que s'il y fait aussi mieux.
-
-**Ce qu'il ne fait pas :** il ne reçoit **aucune donnée personnelle** (ni conversations, ni corrections, ni mémoire).
-L'entraînement du modèle personnel reste sur le PC, seul à avoir la carte graphique et tes données.
-Il ne demande **aucun paiement** : dépôt public, machines standard de GitHub (gratuites pour les dépôts publics).
+**Jamais ici :** tes conversations, ta mémoire, tes corrections, ni aucun paiement (dépôt public : machines gratuites).
+L'entraînement des poids se fait sur Kaggle (cerveau) et sur ton PC (Jarvis perso).

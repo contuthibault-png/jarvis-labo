@@ -94,7 +94,20 @@ def juger(client: httpx.Client, juge: str, cas: dict, msg: dict) -> tuple[float,
         return None, "juge illisible : " + brut[:120]
 
 
-def evaluer_modele(client: httpx.Client, modele: str, banc: list, juge: str) -> dict:
+def juger_plusieurs(client: httpx.Client, juges: list[str], modele: str, cas: dict, msg: dict) -> tuple[float | None, str]:
+    """Moyenne de plusieurs juges ; un modèle ne se juge jamais lui-même (s'il y a un autre juge)."""
+    utiles = [j for j in juges if j != modele] or juges
+    notes, defaut = [], ""
+    for j in utiles:
+        n, d = juger(client, j, cas, msg)
+        if n is not None:
+            notes.append(n)
+            defaut = defaut or d
+    return (round(sum(notes) / len(notes), 2), defaut) if notes else (None, defaut or "juges illisibles")
+
+
+def evaluer_modele(client: httpx.Client, modele: str, banc: list, juge: str | list[str]) -> dict:
+    juges = [juge] if isinstance(juge, str) else list(juge)
     notes, defauts, vitesses, reponses = {}, {}, [], {}
     for cas in banc:
         try:
@@ -106,7 +119,7 @@ def evaluer_modele(client: httpx.Client, modele: str, banc: list, juge: str) -> 
             vitesses.append(v)
         n, d = noter_auto(cas, msg)
         if n is None:
-            n, d = juger(client, juge, cas, msg)
+            n, d = juger_plusieurs(client, juges, modele, cas, msg)
         if n is None:                      # juge illisible : ce cas n'est pas compté plutôt que noté 0 à tort
             defauts[cas["id"]] = d
             continue
@@ -129,6 +142,19 @@ def nouveaux_modeles(connus: set[str]) -> list[str]:
     return [n for n in noms[:30] if n not in {c.split(":")[0] for c in connus}]
 
 
+def essayer_taille(nom: str) -> float | None:
+    """Télécharge un modèle découvert et renvoie sa taille en Go (None s'il est introuvable)."""
+    if subprocess.run(["ollama", "pull", nom], capture_output=True, timeout=3600).returncode != 0:
+        return None
+    sortie = subprocess.run(["ollama", "list"], capture_output=True, text=True).stdout
+    for ligne in sortie.splitlines():
+        if ligne.split() and ligne.split()[0].split(":")[0] == nom.split(":")[0]:
+            m = re.search(r"([\d.]+)\s*(GB|MB)", ligne)
+            if m:
+                return round(float(m.group(1)) / (1000 if m.group(2) == "MB" else 1), 1)
+    return None
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--modeles")
@@ -139,23 +165,45 @@ def main() -> None:
     if a.rapide:
         banc = banc[:3]
     modeles = [m for m in cand["modeles"] if not a.modeles or m["nom"] in a.modeles.split(",")]
-    juge = cand["juge"]
+    juges = cand.get("juges") or [cand["juge"]]
+    juge = " + ".join(juges)
     client = httpx.Client()
-    subprocess.run(["ollama", "pull", juge], check=True)
+    for j in juges:
+        subprocess.run(["ollama", "pull", j], check=True)
     resultats = []
     for m in modeles:
         if subprocess.run(["ollama", "pull", m["nom"]]).returncode != 0:
             resultats.append({**m, "erreur": "téléchargement impossible (nom retiré ?)"})
             continue
         t0 = time.time()
-        r = evaluer_modele(client, m["nom"], banc, juge)
+        r = evaluer_modele(client, m["nom"], banc, juges)
         resultats.append({**m, **r, "duree_s": round(time.time() - t0)})
         print(f"{m['nom']:<18} {r['moyenne']:>5}/10  {r['jetons_par_s_cpu']} jetons/s", flush=True)
-        if m["nom"] != juge:
+        if m["nom"] not in juges:
             subprocess.run(["ollama", "rm", m["nom"]], capture_output=True)   # place disque limitée sur GitHub
+    # Essai automatique de 2 nouveautés par semaine : gardées si elles tiennent dans 4 Go
+    deja_vus = json.loads((ICI / "decouvertes.json").read_text(encoding="utf-8")) if (ICI / "decouvertes.json").exists() else {}
+    nouveautes = [n for n in nouveaux_modeles({m["nom"] for m in cand["modeles"]}) if n not in deja_vus]
+    if not a.modeles:
+        for nom in nouveautes[:2]:
+            taille = essayer_taille(nom)
+            if taille is None or taille > 3.4:
+                deja_vus[nom] = {"verdict": "trop gros ou indisponible", "taille_go": taille}
+                subprocess.run(["ollama", "rm", nom], capture_output=True)
+                continue
+            r = evaluer_modele(client, nom, banc, juges)
+            resultats.append({"nom": nom, "taille_go": taille, "decouvert": True, **r})
+            deja_vus[nom] = {"verdict": "testé", "taille_go": taille, "moyenne": r["moyenne"]}
+            meilleur_actuel = max((x.get("moyenne", 0) for x in resultats if not x.get("decouvert")), default=0)
+            if r["moyenne"] >= meilleur_actuel - 1:   # assez bon pour être suivi chaque semaine
+                cand["modeles"].append({"nom": nom, "taille_go": taille})
+                (ICI / "candidats.json").write_text(json.dumps(cand, ensure_ascii=False, indent=2), encoding="utf-8")
+            subprocess.run(["ollama", "rm", nom], capture_output=True)
+            print(f"nouveauté {nom:<18} {r['moyenne']:>5}/10  ({taille} Go)", flush=True)
+        (ICI / "decouvertes.json").write_text(json.dumps(deja_vus, ensure_ascii=False, indent=1), encoding="utf-8")
     resultats.sort(key=lambda x: -x.get("moyenne", -1))
     sortie = {"date": datetime.now(timezone.utc).isoformat(timespec="minutes"), "juge": juge, "cas": len(banc),
-              "resultats": resultats, "a_examiner": nouveaux_modeles({m["nom"] for m in cand["modeles"]})}
+              "resultats": resultats, "a_examiner": [n for n in nouveautes if n not in deja_vus]}
     d = ICI / "resultats"
     d.mkdir(exist_ok=True)
     (d / "dernier.json").write_text(json.dumps(sortie, ensure_ascii=False, indent=1), encoding="utf-8")
