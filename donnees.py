@@ -92,9 +92,11 @@ def fabriquer(client, auteur: str, juges: list[str], n: int, graine: int) -> lis
     gardes = []
     for i in range(n):
         theme, detail = THEMES[i % len(THEMES)] if i < len(THEMES) else rnd.choice(THEMES)
-        msg, _ = chat(client, auteur, [{"role": "user", "content": AUTEUR.format(theme=theme, detail=detail)
+        # « /no_think » en consigne système + plus de place : si le modèle réfléchit quand même, la réponse au format arrive après
+        msg, _ = chat(client, auteur, [{"role": "system", "content": "/no_think Réponds directement, sans réfléchir à voix haute."},
+                                       {"role": "user", "content": AUTEUR.format(theme=theme, detail=detail)
                                        + f"\nVariante n° {rnd.randint(1, 10**6)} : choisis une situation différente des précédentes."}],
-                      maxi=700)
+                      maxi=1600)
         q, r = extraire(msg.get("content", ""))
         if len(q) < 10 or len(r) < 10:
             print(f"{i + 1}/{n} {theme:<14} format illisible : {msg.get('content', '')[:120]!r}", flush=True)
