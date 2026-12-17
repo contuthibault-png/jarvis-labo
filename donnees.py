@@ -45,7 +45,9 @@ précis, bref, honnête ; il n'achète ni ne paie jamais rien ; il n'invente jam
 Thème : {theme} — {detail}.
 Écris une question RÉALISTE qu'un particulier passionné de bricolage et de technique poserait, puis la réponse IDÉALE de Jarvis
 (juste, concrète, étape par étape si utile, 120 mots maximum, sans markdown lourd).
-Réponds uniquement en JSON : {{"question": "...", "reponse": "..."}}"""
+Respecte EXACTEMENT ce format, sans rien d'autre :
+QUESTION: <la question>
+RÉPONSE: <la réponse de Jarvis>"""
 
 CRITIQUE = """/no_think
 Tu es un examinateur exigeant. Voici un exemple destiné à entraîner un assistant francophone appelé Jarvis.
@@ -62,6 +64,16 @@ def _json(texte: str) -> dict:
         except ValueError:
             continue
     return {}
+
+
+def extraire(texte: str) -> tuple[str, str]:
+    """Format « QUESTION: … RÉPONSE: … » (plus fiable que du JSON pour un petit modèle), JSON accepté en secours."""
+    texte = re.sub(r"<think>.*?</think>", "", texte, flags=re.S).strip()
+    m = re.search(r"QUESTION\s*:\s*(.+?)\s*R[ÉE]PONSE\s*:\s*(.+)", texte, re.S | re.I)
+    if m:
+        return m.group(1).strip(" *\n"), m.group(2).strip(" *\n")
+    j = _json(texte)
+    return (j.get("question") or "").strip(), (j.get("reponse") or j.get("réponse") or j.get("answer") or "").strip()
 
 
 def cle(question: str) -> str:
@@ -83,9 +95,12 @@ def fabriquer(client, auteur: str, juges: list[str], n: int, graine: int) -> lis
         msg, _ = chat(client, auteur, [{"role": "user", "content": AUTEUR.format(theme=theme, detail=detail)
                                        + f"\nVariante n° {rnd.randint(1, 10**6)} : choisis une situation différente des précédentes."}],
                       maxi=700)
-        ex = _json(msg.get("content", ""))
-        q, r = (ex.get("question") or "").strip(), (ex.get("reponse") or "").strip()
-        if len(q) < 10 or len(r) < 10 or cle(q) in deja:
+        q, r = extraire(msg.get("content", ""))
+        if len(q) < 10 or len(r) < 10:
+            print(f"{i + 1}/{n} {theme:<14} format illisible : {msg.get('content', '')[:120]!r}", flush=True)
+            continue
+        if cle(q) in deja:
+            print(f"{i + 1}/{n} {theme:<14} doublon", flush=True)
             continue
         notes = []
         for j in juges:
